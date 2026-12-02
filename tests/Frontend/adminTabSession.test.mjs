@@ -175,3 +175,40 @@ test('only a tab that still owns the session can queue a phone verification retr
   assert.equal((await update).status, 200)
   assert.equal(phone.showModal, false)
 })
+
+test('authenticator confirmation retries a blocked write without sending an SMS', { timeout: 2000 }, async () => {
+  const store = usePhoneVerificationStore()
+  const profilePath = '/profile/info'
+  const statusPath = '/phone-verification/status'
+  const confirmPath = '/phone-verification/confirm'
+  const requests = []
+  let verified = false
+
+  api.defaults.adapter = async (config) => {
+    requests.push(config.url)
+    if (config.url === profilePath && !verified) throw phoneVerificationRequired(config)
+    if (config.url === confirmPath) {
+      assert.deepEqual(JSON.parse(config.data), {
+        method: 'authenticator',
+        authenticator_code: '012345',
+        duration_minutes: 15
+      })
+      verified = true
+    }
+    return {
+      ...respond(config),
+      data: { success: true, data: { verified, authenticator_enrolled: true } }
+    }
+  }
+
+  const update = api.put(profilePath, { name: 'Admin' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(store.showModal, true)
+  assert.equal(store.authenticatorEnrolled, true)
+  store.verificationMethod = 'authenticator'
+
+  assert.equal(await store.confirmCode('012345'), true)
+  assert.equal((await update).status, 200)
+  assert.equal(store.showModal, false)
+  assert.deepEqual(requests, [claimPath, profilePath, statusPath, confirmPath, profilePath])
+})

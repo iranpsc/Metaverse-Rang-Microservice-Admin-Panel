@@ -142,10 +142,22 @@
             >
               تنظیمات پروفایل
             </router-link>
+            <button
+              v-if="verification.isProduction"
+              type="button"
+              :disabled="isEndingVerification || isLoggingOut"
+              class="w-full text-right block px-4 py-2 text-sm text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-glass)] disabled:opacity-50"
+              @click="handleEndVerification"
+            >
+              {{ isEndingVerification ? 'در حال پایان دادن...' : 'پایان جلسه تایید' }}
+            </button>
+            <p v-if="endVerificationError" role="alert" class="px-4 py-2 text-sm text-error">
+              {{ endVerificationError }}
+            </p>
             <hr class="my-2 border-[var(--theme-border)]" />
             <button
               @click="handleLogout"
-              :disabled="isLoggingOut"
+              :disabled="isLoggingOut || isEndingVerification"
               :class="[
                 'w-full text-right block px-4 py-2 text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                 'hover:bg-[var(--theme-bg-glass)]'
@@ -166,6 +178,7 @@
 import { ref, computed, onMounted, onUnmounted, toRefs } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
+import { usePhoneVerificationStore } from '../store/phoneVerificationStore'
 import { useTheme } from '../composables/useTheme'
 import { useBreakpoint } from '../composables/useBreakpoint'
 import ThemeToggleButton from './ThemeToggleButton.vue'
@@ -190,6 +203,9 @@ const userMenuRef = ref(null)
 const showUserMenu = ref(false)
 const notificationCount = ref(0)
 const isLoggingOut = ref(false)
+const verification = usePhoneVerificationStore()
+const isEndingVerification = ref(false)
+const endVerificationError = ref('')
 const imageError = ref(false)
 const { currentTheme } = useTheme()
 const { isDesktop, stopBreakpoint } = useBreakpoint()
@@ -245,6 +261,20 @@ const handleImageError = () => {
 
 const toggleUserMenu = () => {
   showUserMenu.value = !showUserMenu.value
+}
+
+const handleEndVerification = async () => {
+  isEndingVerification.value = true
+  endVerificationError.value = ''
+
+  try {
+    await verification.endSession()
+    showUserMenu.value = false
+  } catch (error) {
+    endVerificationError.value = error.response?.data?.message || 'پایان جلسه تایید انجام نشد.'
+  } finally {
+    isEndingVerification.value = false
+  }
 }
 
 // Handle logout

@@ -24,15 +24,12 @@ class AdminsController extends Controller
      */
     public function index(): JsonResponse
     {
-        $currentAdminId = Auth::guard('admin')->id();
+        $currentAdmin = Auth::guard('admin')->user();
 
-        $admins = Admin::whereNotIn('id', [$currentAdminId])
+        $admins = Admin::query()
+            ->when(! $currentAdmin->hasRole('super-admin'), fn ($query) => $query->whereKeyNot($currentAdmin->id))
             ->with(['roles', 'permissions'])
-            ->get()
-            ->filter(function ($admin) {
-                // Filter out super-admin
-                return ! $admin->hasRole('super-admin');
-            });
+            ->get();
 
         $userCodesByEmail = User::query()
             ->whereIn('email', $admins->pluck('email')->filter()->unique())

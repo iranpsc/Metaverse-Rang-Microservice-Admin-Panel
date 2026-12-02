@@ -81,7 +81,7 @@ class RequirePhoneVerificationMiddlewareTest extends TestCase
         $this->assertSame(423, $response->getStatusCode());
         $this->assertSame([
             'success' => false,
-            'message' => 'تایید شماره موبایل منقضی شده است. لطفاً مجدداً تایید کنید.',
+            'message' => 'جلسه تایید منقضی شده است. لطفاً مجدداً تایید کنید.',
             'requires_phone_verification' => true,
         ], $response->getData(true));
         $this->assertInstanceOf(Response::class, $response);

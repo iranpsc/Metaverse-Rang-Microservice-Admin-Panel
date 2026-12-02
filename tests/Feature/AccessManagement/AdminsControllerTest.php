@@ -114,7 +114,7 @@ class AdminsControllerTest extends TestCase
         $this->deleteJson($this->adminPath($toDelete))->assertOk()->assertJsonPath('success', true);
     }
 
-    public function test_authenticated_regular_admin_can_index_admins(): void
+    public function test_admin_without_access_management_role_cannot_index_admins(): void
     {
         $this->actingAsRegularAdmin();
 
@@ -126,7 +126,7 @@ class AdminsControllerTest extends TestCase
     // Index
     // -------------------------------------------------------------------------
 
-    public function test_index_excludes_current_admin_and_super_admins(): void
+    public function test_index_includes_all_super_admins(): void
     {
         $currentAdmin = $this->actingAsSuperAdmin();
 
@@ -139,7 +139,7 @@ class AdminsControllerTest extends TestCase
             'code' => 'hm-2000999',
         ]);
 
-        $superAdminRecord = $this->createSuperAdminRecord(['name' => 'Hidden Super Admin']);
+        $superAdminRecord = $this->createSuperAdminRecord(['name' => 'Another Super Admin']);
 
         $response = $this->getJson(self::INDEX_PATH);
 
@@ -168,12 +168,27 @@ class AdminsControllerTest extends TestCase
         $adminIds = collect($response->json('data.admins'))->pluck('id');
 
         $this->assertTrue($adminIds->contains($visibleAdmin->id));
-        $this->assertFalse($adminIds->contains($currentAdmin->id));
-        $this->assertFalse($adminIds->contains($superAdminRecord->id));
+        $this->assertTrue($adminIds->contains($currentAdmin->id));
+        $this->assertTrue($adminIds->contains($superAdminRecord->id));
 
-        $visiblePayload = collect($response->json('data.admins'))->firstWhere('id', $visibleAdmin->id);
+        $admins = collect($response->json('data.admins'));
+        $this->assertContains('super-admin', array_column($admins->firstWhere('id', $superAdminRecord->id)['roles'], 'name'));
+
+        $visiblePayload = $admins->firstWhere('id', $visibleAdmin->id);
         $this->assertSame('hm-2000999', $visiblePayload['code']);
         $this->assertSame($visibleAdmin->phone, $visiblePayload['phone']);
+    }
+
+    public function test_access_manager_can_list_super_admins_and_is_excluded_from_the_list(): void
+    {
+        $currentAdmin = $this->actingAsAdminWithRole('access-management');
+        $superAdmin = $this->createSuperAdminRecord();
+
+        $this->getJson(self::INDEX_PATH)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.admins')
+            ->assertJsonPath('data.admins.0.id', $superAdmin->id)
+            ->assertJsonMissing(['id' => $currentAdmin->id, 'email' => $currentAdmin->email]);
     }
 
     // -------------------------------------------------------------------------

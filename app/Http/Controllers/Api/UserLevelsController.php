@@ -4,11 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserLevelResource;
-use App\Models\Level\Level;
 use App\Models\User;
+use App\Services\UserLevels\PromoteCitizen;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class UserLevelsController extends Controller
@@ -107,7 +106,7 @@ class UserLevelsController extends Controller
     /**
      * Promote a user by incrementing score and optionally attaching a new level.
      */
-    public function promote(Request $request): JsonResponse
+    public function promote(Request $request, PromoteCitizen $promoteCitizen): JsonResponse
     {
         $validated = $request->validate([
             'user_id' => 'required|integer|exists:users,id',
@@ -115,21 +114,7 @@ class UserLevelsController extends Controller
         ]);
 
         try {
-            DB::beginTransaction();
-
-            $user = User::query()
-                ->with(['levels'])
-                ->lockForUpdate()
-                ->findOrFail($validated['user_id']);
-
-            $user->score = (int) ($user->score ?? 0) + (int) $validated['score'];
-            $user->save();
-
-            $this->applyLevelPromotion($user);
-
-            DB::commit();
-
-            $user->refresh()->load('levels');
+            $user = $promoteCitizen->promote((int) $validated['user_id'], (int) $validated['score']);
 
             return response()->json([
                 'success' => true,
@@ -139,60 +124,12 @@ class UserLevelsController extends Controller
                 'message' => 'سطح کاربر با موفقیت ارتقاء یافت.',
             ]);
         } catch (Throwable $throwable) {
-            DB::rollBack();
             report($throwable);
 
             return response()->json([
                 'success' => false,
                 'message' => 'خطا در ارتقاء سطح کاربر',
             ], 500);
-        }
-    }
-
-    /**
-     * Attach all qualifying levels based on the user's current score.
-     */
-    private function applyLevelPromotion(User $user): void
-    {
-        while (true) {
-            $user->load('levels');
-
-            $achievedLevelIds = $user->levels->pluck('id')->all();
-            $currentLevel = $user->levels
-                ->sortByDesc(fn (Level $level) => $level->numeric_score)
-                ->first();
-
-            if (! $currentLevel) {
-                $qualifyingLevel = Level::query()
-                    ->whereNumericScore('<=', (int) $user->score)
-                    ->orderByNumericScore()
-                    ->first();
-
-                if ($qualifyingLevel && ! in_array($qualifyingLevel->id, $achievedLevelIds, true)) {
-                    $user->levels()->attach($qualifyingLevel->id);
-
-                    continue;
-                }
-
-                break;
-            }
-
-            $nextLevel = Level::query()
-                ->whereNumericScore('>', $currentLevel->numeric_score)
-                ->orderByNumericScore()
-                ->first();
-
-            if (
-                $nextLevel
-                && (int) $user->score >= $nextLevel->numeric_score
-                && ! in_array($nextLevel->id, $achievedLevelIds, true)
-            ) {
-                $user->levels()->attach($nextLevel->id);
-
-                continue;
-            }
-
-            break;
         }
     }
 }

@@ -11,7 +11,7 @@ It builds `docker/php/Dockerfile` with **context at the project root** (where
 `artisan` lives). Frontend assets are built in the image's Node build stage;
 there is no separate Node service or development override file.
 
-Base images are pulled through the Iranian ArvanCloud Docker mirror: `docker.arvancloud.ir/library/php:8.4-cli-bookworm`, `docker.arvancloud.ir/library/composer:2`, `docker.arvancloud.ir/library/node:22-alpine`, and `docker.arvancloud.ir/library/redis:7-alpine`. The image build uses ArvanCloud Debian/Alpine mirrors, Liara's npm mirror, and Liara's Composer mirror.
+The PHP base image comes from `registry.docker.ir/library/php:8.4-cli-bookworm`. The Composer, Node.js, and Redis images come from ArvanCloud's Docker mirror. The build uses ArvanCloud's Debian mirror, Runflare's npm mirror, and Liara's Composer mirror.
 
 The Dockerfile follows Docker multi-stage + BuildKit practices ([best practices](https://docs.docker.com/build/building/best-practices/), [multi-stage](https://docs.docker.com/build/building/multi-stage/)): named stages, cache mounts for apt/Composer/npm, sorted packages, production PHP ini baked into the image.
 

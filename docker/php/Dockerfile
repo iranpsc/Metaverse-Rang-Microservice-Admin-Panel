@@ -46,7 +46,7 @@ RUN --mount=type=cache,target=/tmp/composer-cache \
 # -----------------------------------------------------------------------------
 FROM docker.arvancloud.ir/library/node:22-alpine AS frontend
 
-ARG NPM_REGISTRY=https://package-mirror.liara.ir/repository/npm/
+ARG NPM_REGISTRY=https://mirror-npm.runflare.com/
 
 WORKDIR /app
 
@@ -57,7 +57,6 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     sed -i 's|https://dl-cdn.alpinelinux.org/alpine|https://mirror.arvancloud.ir/alpine|g' /etc/apk/repositories; \
     npm config set registry "$NPM_REGISTRY" && \
-    npm config set replace-registry-host always && \
     npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
 
 # Only frontend inputs are copied here. Keeping backend files out of this layer
@@ -73,7 +72,7 @@ RUN npm run build
 # -----------------------------------------------------------------------------
 # The Compose services run `artisan serve`, queue:work, and schedule:work; no
 # FastCGI process is used. The CLI image avoids carrying the FPM runtime/config.
-FROM docker.arvancloud.ir/library/php:8.4-cli-bookworm AS app
+FROM registry.docker.ir/library/php:8.4-cli-bookworm AS app
 
 LABEL org.opencontainers.image.title="admin-hamgit" \
       org.opencontainers.image.description="Laravel admin panel (PHP CLI)" \

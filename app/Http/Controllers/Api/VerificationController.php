@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Verification\ConfirmVerificationSessionRequest;
 use App\Notifications\SendVerificationCode;
+use App\Services\AdminAuthenticatorService;
 use App\Services\PhoneVerificationSessionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +15,8 @@ use Illuminate\Support\Facades\Cache;
 class VerificationController extends Controller
 {
     public function __construct(
-        private readonly PhoneVerificationSessionService $phoneVerificationSession
+        private readonly PhoneVerificationSessionService $phoneVerificationSession,
+        private readonly AdminAuthenticatorService $authenticator,
     ) {}
 
     /**
@@ -102,52 +105,57 @@ class VerificationController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data' => $this->phoneVerificationSession->getStatus(),
+            'data' => $this->sessionStatus(),
         ]);
     }
 
     /**
-     * Confirm SMS code and extend the phone verification session.
+     * Confirm an SMS or authenticator code and extend the verification session.
      */
-    public function confirm(Request $request): JsonResponse
+    public function confirm(ConfirmVerificationSessionRequest $request): JsonResponse
     {
+        if ($request->validated('method') === 'authenticator') {
+            $this->authenticator->confirm(Auth::guard('admin')->user(), $request->validated('authenticator_code'));
+
+            return $this->startSession((int) $request->validated('duration_minutes'), 'جلسه تایید با موفقیت تمدید شد.');
+        }
+
         if (! $this->phoneVerificationSession->isEnabled()) {
             $duration = $this->phoneVerificationSession->clampDuration(
                 (int) $request->input('duration_minutes', config('phone_verification.default_duration_minutes', 15))
             );
 
-            $this->phoneVerificationSession->confirm($duration);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'جلسه تایید شماره موبایل با موفقیت تمدید شد.',
-                'data' => $this->phoneVerificationSession->getStatus(),
-            ]);
+            return $this->startSession($duration);
         }
 
-        $minDuration = (int) config('phone_verification.min_duration_minutes', 5);
-        $maxDuration = (int) config('phone_verification.max_duration_minutes', 50);
+        Cache::forget('verify.code.'.Auth::guard('admin')->id());
 
-        $validated = $request->validate([
-            'phone_verification' => ['required', 'integer', 'digits:6', 'is_valid_verify_code'],
-            'duration_minutes' => [
-                'required',
-                'integer',
-                "min:{$minDuration}",
-                "max:{$maxDuration}",
-            ],
-        ]);
+        return $this->startSession((int) $request->validated('duration_minutes'));
+    }
 
-        $adminId = Auth::guard('admin')->id();
-        Cache::forget('verify.code.'.$adminId);
-
-        $duration = $this->phoneVerificationSession->clampDuration((int) $validated['duration_minutes']);
+    private function startSession(int $duration, string $message = 'جلسه تایید شماره موبایل با موفقیت تمدید شد.'): JsonResponse
+    {
         $this->phoneVerificationSession->confirm($duration);
 
         return response()->json([
             'success' => true,
-            'message' => 'جلسه تایید شماره موبایل با موفقیت تمدید شد.',
-            'data' => $this->phoneVerificationSession->getStatus(),
+            'message' => $message,
+            'data' => $this->sessionStatus(),
         ]);
+    }
+
+    public function destroy(): JsonResponse
+    {
+        $this->phoneVerificationSession->clear();
+
+        return $this->status();
+    }
+
+    private function sessionStatus(): array
+    {
+        return [
+            ...$this->phoneVerificationSession->getStatus(),
+            'authenticator_enrolled' => $this->authenticator->isEnrolled(Auth::guard('admin')->user()),
+        ];
     }
 }

@@ -6,6 +6,8 @@ on:
   pull_request:
     types: [opened]
 
+permissions: {}
+
 jobs:
   add-to-project:
     name: Add item to project

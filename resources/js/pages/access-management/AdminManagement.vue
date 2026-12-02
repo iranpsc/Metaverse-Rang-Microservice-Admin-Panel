@@ -45,7 +45,7 @@
         </div>
       </template>
       <template #cell-actions="{ row }">
-        <div class="flex gap-2">
+        <div v-if="!row.roles.some(role => role.name === 'super-admin')" class="flex gap-2">
           <Button
             size="sm"
             variant="danger"

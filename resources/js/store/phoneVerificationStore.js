@@ -10,6 +10,8 @@ const isProductionEnv = () => {
 export const usePhoneVerificationStore = defineStore('phoneVerification', {
   state: () => ({
     verified: false,
+    authenticatorEnrolled: false,
+    verificationMethod: 'sms',
     remainingSeconds: 0,
     expiresAt: null,
     durationMinutes: null,
@@ -43,17 +45,13 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
   actions: {
     applyStatus(data = {}) {
       this.verified = Boolean(data.verified)
+      this.authenticatorEnrolled = Boolean(data.authenticator_enrolled)
       this.remainingSeconds = data.remaining_seconds ?? 0
       this.expiresAt = data.expires_at ?? null
       this.durationMinutes = data.duration_minutes ?? null
     },
 
     async fetchStatus() {
-      if (!this.isProduction) {
-        this.applyStatus({ verified: true, remaining_seconds: null })
-        return
-      }
-
       try {
         const response = await apiClient.get('/phone-verification/status')
         if (response.data?.success) {
@@ -62,6 +60,12 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
       } catch (error) {
         console.error('Phone verification status error:', error)
       }
+    },
+
+    async endSession() {
+      const response = await apiClient.delete('/phone-verification/session')
+      this.applyStatus(response.data.data)
+      this.stopLocalCountdown()
     },
 
     startLocalCountdown() {
@@ -122,6 +126,7 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
 
     resetModal() {
       this.modalStep = 'duration'
+      this.verificationMethod = 'sms'
       this.durationInput = 15
       this.codeError = ''
       this.sendingCode = false
@@ -155,6 +160,7 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
     openModal() {
       this.resetModal()
       this.showModal = true
+      this.fetchStatus()
     },
 
     closeModal() {
@@ -235,6 +241,8 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
     },
 
     async confirmCode(code) {
+      if (this.confirming) return false
+
       if (!code || code.length !== 6) {
         this.codeError = 'کد تایید را وارد کنید'
         return false
@@ -244,8 +252,12 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
 
       try {
         this.confirming = true
+        const codeField = this.verificationMethod === 'authenticator'
+          ? 'authenticator_code'
+          : 'phone_verification'
         const response = await apiClient.post('/phone-verification/confirm', {
-          phone_verification: code,
+          method: this.verificationMethod,
+          [codeField]: code,
           duration_minutes: Number(this.durationInput)
         })
 
@@ -261,10 +273,9 @@ export const usePhoneVerificationStore = defineStore('phoneVerification', {
         this.codeError = response.data?.message || 'کد تایید صحیح نیست'
         return false
       } catch (error) {
-        const phoneError = error.response?.data?.errors?.phone_verification
-        this.codeError = phoneError
-          ? (Array.isArray(phoneError) ? phoneError[0] : phoneError)
-          : (error.response?.data?.message || 'کد تایید صحیح نیست')
+        const errors = error.response?.data?.errors
+        this.codeError = errors?.authenticator_code?.[0] || errors?.phone_verification?.[0]
+          || errors?.duration_minutes?.[0] || error.response?.data?.message || 'کد تایید صحیح نیست'
         return false
       } finally {
         this.confirming = false

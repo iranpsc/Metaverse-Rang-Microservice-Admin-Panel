@@ -20,11 +20,14 @@ class Admin extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'authenticator_last_counter' => 'integer',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
+        'authenticator_secret',
+        'authenticator_last_counter',
     ];
 
     protected $fillable = [

@@ -85,6 +85,7 @@ jobs:
       - name: Enforce coverage threshold (≥98%)
         if: always() && hashFiles('coverage/clover.xml') != ''
         id: coverage-gate
+        shell: bash
         run: |
           {
             echo "## Test coverage"

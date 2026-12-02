@@ -53,6 +53,27 @@ class VerificationApiTest extends TestCase
     // Auth
     // -------------------------------------------------------------------------
 
+    public function test_admin_can_end_verification_without_logging_out(): void
+    {
+        $this->deleteJson('/api/phone-verification/session')->assertUnauthorized();
+
+        $this->withProductionEnvironment(function () {
+            $admin = $this->actingAsSuperAdmin();
+            $this->seedVerificationCode($admin);
+            $this->postJson(self::CONFIRM_PATH, [
+                'phone_verification' => 123456,
+                'duration_minutes' => 15,
+            ])->assertOk()->assertJsonPath('data.verified', true);
+
+            $this->deleteJson('/api/phone-verification/session')
+                ->assertOk()->assertJsonPath('data.verified', false)
+                ->assertJsonPath('data.remaining_seconds', 0);
+            $this->getJson('/api/me')->assertOk();
+            $this->putJson('/api/profile/info', ['name' => 'Blocked'])->assertStatus(423);
+            $this->deleteJson('/api/phone-verification/session')->assertOk();
+        });
+    }
+
     public function test_unauthenticated_send_sms_returns_unauthorized(): void
     {
         $this->postJson(self::SEND_SMS_PATH)->assertUnauthorized();

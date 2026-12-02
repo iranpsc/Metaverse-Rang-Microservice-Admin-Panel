@@ -46,7 +46,7 @@ class RequirePhoneVerification
 
         return response()->json([
             'success' => false,
-            'message' => 'تایید شماره موبایل منقضی شده است. لطفاً مجدداً تایید کنید.',
+            'message' => 'جلسه تایید منقضی شده است. لطفاً مجدداً تایید کنید.',
             'requires_phone_verification' => true,
         ], 423);
     }

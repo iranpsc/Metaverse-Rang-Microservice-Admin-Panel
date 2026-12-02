@@ -1,7 +1,7 @@
 <template>
   <Modal
     :model-value="showModal && !tabBlocked"
-    title="تمدید جلسه تایید موبایل"
+    title="تمدید جلسه تایید"
     size="md"
     :z-index="100"
     :close-on-backdrop="false"
@@ -18,7 +18,7 @@
 
       <Alert
         variant="warning"
-        message="جلسه تایید شماره موبایل شما منقضی شده است. برای ادامه عملیات، مدت زمان جلسه را مشخص کرده و کد تایید را وارد کنید."
+        message="برای ادامه عملیات، مدت زمان جلسه و روش تایید را انتخاب کنید."
         :dismissible="false"
       />
 
@@ -32,18 +32,39 @@
           hint="بین ۵ تا ۵۰ دقیقه"
           required
         />
+        <fieldset class="space-y-2" :disabled="store.sendingCode">
+          <legend class="mb-2 text-sm font-medium">روش تایید</legend>
+          <label class="flex items-center gap-2">
+            <input v-model="store.verificationMethod" type="radio" name="verification-method" value="sms" />
+            پیامک
+          </label>
+          <label class="flex items-center gap-2">
+            <input
+              v-model="store.verificationMethod"
+              type="radio"
+              name="verification-method"
+              value="authenticator"
+              :disabled="!store.authenticatorEnrolled"
+            />
+            برنامه رمزساز
+          </label>
+          <p v-if="!store.authenticatorEnrolled" class="text-sm text-secondary">
+            برنامه رمزساز را می‌توانید در پروفایل فعال کنید.
+          </p>
+        </fieldset>
+        <Alert v-if="store.codeError" variant="warning" :message="store.codeError" :dismissible="false" />
 
         <div class="flex justify-end gap-3">
-          <Button variant="glass" rounded="full" @click="store.closeModal">
+          <Button variant="glass" rounded="full" :disabled="store.sendingCode" @click="store.closeModal">
             انصراف
           </Button>
           <Button
             variant="primary"
             rounded="full"
             :loading="store.sendingCode"
-            @click="handleSendCode"
+            @click="handleContinue"
           >
-            ارسال کد
+            {{ store.verificationMethod === 'sms' ? 'ارسال کد' : 'ادامه' }}
           </Button>
         </div>
       </template>
@@ -51,7 +72,9 @@
       <template v-else>
         <Alert
           variant="success"
-          message="کد تایید به شماره شما ارسال شد."
+          :message="store.verificationMethod === 'sms'
+            ? 'کد تایید به شماره شما ارسال شد.'
+            : 'کد شش‌رقمی فعلی را از برنامه رمزساز وارد کنید.'"
           :dismissible="false"
         />
 
@@ -59,21 +82,20 @@
           <MaskedInput
             ref="maskedInputRef"
             v-model="verificationCode"
-            placeholder="کد تایید را وارد کنید"
+            label="کد تایید"
             :max-length="6"
             :error="store.codeError"
-            :show-toggle="true"
-            :auto-reveal-on-focus="true"
+            :disabled="store.confirming"
             @complete="handleCodeComplete"
           />
 
-          <div v-if="store.resendCountdown > 0" class="mt-2 text-right">
+          <div v-if="store.verificationMethod === 'sms' && store.resendCountdown > 0" class="mt-2 text-right">
             <p class="text-sm text-[var(--theme-text-secondary)]">
               ارسال مجدد تا {{ formatResendTime(store.resendCountdown) }}
             </p>
           </div>
 
-          <div v-else class="mt-2 text-right">
+          <div v-else-if="store.verificationMethod === 'sms'" class="mt-2 text-right">
             <button
               type="button"
               class="inline-flex items-center gap-2 text-sm text-primary-400 underline transition-colors hover:text-primary-300 disabled:cursor-not-allowed disabled:opacity-50"
@@ -87,7 +109,7 @@
         </div>
 
         <div class="flex justify-end gap-3">
-          <Button variant="glass" rounded="full" @click="store.modalStep = 'duration'">
+          <Button variant="glass" rounded="full" :disabled="store.confirming" @click="store.modalStep = 'duration'">
             بازگشت
           </Button>
           <Button
@@ -128,8 +150,8 @@ watch(showModal, async (visible) => {
   }
 })
 
-watch(verificationCode, () => {
-  if (store.codeError) {
+watch(verificationCode, (code) => {
+  if (code && store.codeError) {
     store.codeError = ''
   }
 })
@@ -150,16 +172,20 @@ const handleResendCode = async () => {
   }
 }
 
-const handleSendCode = async () => {
+const handleContinue = async () => {
   const duration = Number(store.durationInput)
 
-  if (!duration || duration < 5 || duration > 50) {
+  if (!Number.isInteger(duration) || duration < 5 || duration > 50) {
     store.codeError = 'مدت جلسه باید بین ۵ تا ۵۰ دقیقه باشد'
     return
   }
 
   store.codeError = ''
-  const sent = await store.sendCode()
+  verificationCode.value = ''
+  const useAuthenticator = store.verificationMethod === 'authenticator'
+  if (useAuthenticator) store.modalStep = 'code'
+
+  const sent = useAuthenticator || await store.sendCode()
 
   if (sent) {
     await nextTick()
@@ -167,13 +193,19 @@ const handleSendCode = async () => {
   }
 }
 
-const handleConfirm = async () => {
-  await store.confirmCode(verificationCode.value)
-}
+const handleConfirm = () => submitCode(verificationCode.value)
 
-const handleCodeComplete = async (value) => {
-  verificationCode.value = value
-  await store.confirmCode(value)
+const handleCodeComplete = (value) => submitCode(value)
+
+const submitCode = async (code) => {
+  if (store.confirming) return
+
+  const confirmed = await store.confirmCode(code)
+  if (!confirmed && code.length === 6 && showModal.value) {
+    verificationCode.value = ''
+    await nextTick()
+    maskedInputRef.value?.focusFirstInput?.()
+  }
 }
 
 const onDialogUpdate = (value) => {

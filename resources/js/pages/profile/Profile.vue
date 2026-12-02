@@ -246,6 +246,8 @@
       </div>
     </Card>
 
+    <AuthenticatorEnrollment />
+
     <Modal
       v-model="verificationModalVisible"
       title="تایید تغییر رمز عبور"
@@ -275,6 +277,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onBeforeUnmount, nextTick } from 'vue'
 import { Card, Button, Input, Avatar, Modal, Spinner } from '../../components/ui'
+import AuthenticatorEnrollment from '../../components/AuthenticatorEnrollment.vue'
 import VerificationForm from '../../components/VerificationForm.vue'
 import { useAuth } from '../../composables/useAuth'
 import { profileApi } from '../../api/profile'
